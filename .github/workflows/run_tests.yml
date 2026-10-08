@@ -1,53 +1,44 @@
-name: Run automated tests
-
-on: [push, pull_request]
-  
+name: PyTorch migration tests
+on: [push, pull_request, workflow_dispatch]
+permissions:
+  contents: read
 jobs:
-  run-tests:
- 
-    runs-on: ubuntu-20.04
-    
-    container:
-      image: lubo1994/pv-hawk:latest
-      credentials:
-        username: ${{ secrets.DOCKERHUB_USERNAME }}
-        password: ${{ secrets.DOCKERHUB_TOKEN }}
-          
+  python:
+    runs-on: ubuntu-latest
+    strategy:
+      matrix:
+        python: ['3.10', '3.12']
     steps:
-      - name: Checkout
-        uses: actions/checkout@v2
-        
-      - name: Install tools
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python }}
+          cache: pip
+      - name: Install CPU PyTorch and project
         run: |
-          rm /etc/apt/sources.list.d/cuda.list
-          rm /etc/apt/sources.list.d/nvidia-ml.list
-          apt-get update -y
-          apt-get install -y wget
-      
-      - name: Install Python dependencies
+          python -m pip install torch torchvision --index-url https://download.pytorch.org/whl/cpu
+          python -m pip install -e . -r requirements-dev.txt
+      - uses: actions/cache@v4
+        with:
+          path: extractor/segmentation/weights
+          key: pvhawk-ir-v1-${{ hashFiles('pvhawk_torch/convert.py', 'pvhawk_torch/model.py') }}
+      - run: python -m pvhawk_torch.download_weights --model ir
+      - name: Unit and migrated segmentation tests
+        run: python -m pytest tests/unit tests/integration/test_segmentation.py tests/integration/test_tracking.py tests/integration/test_quadrilaterals.py tests/integration/test_split_sequences.py tests/integration/test_triangulate_modules.py -q
+      - name: Dependency audit
         run: |
-          python -m pip install --upgrade pip
-          pip install flake8==4.0.1 coverage==6.2
-        
-      - name: Download Mask R-CNN weights
+          python -m pip check
+          python -c "import importlib.util; assert importlib.util.find_spec('tensorflow') is None; assert importlib.util.find_spec('keras') is None"
+  container:
+    if: github.event_name == 'workflow_dispatch'
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build --target full -t pv-hawk-torch:test .
+      - run: docker run --rm pv-hawk-torch:test python main.py --help
+      - name: Native geometry and fresh mapping regressions
         run: |
-          mkdir -p /pvextractor/extractor/segmentation/Mask_RCNN/
-          wget https://github.com/LukasBommes/PV-Hawk/releases/download/v1.0.0/mask_rcnn_pv_modules_0120.h5 -O /pvextractor/extractor/segmentation/Mask_RCNN/mask_rcnn_pv_modules_0120.h5
-          
-      #- name: Lint with flake8
-      #  run: |
-      #    # stop if there are syntax errors or undefined names
-      #    flake8 . --count --select=E9,F63,F7,F82 --show-source --statistics
-      #    # exit-zero treats all errors as warnings, the GitHub editor is 127 chars wide
-      #    flake8 . --count --exit-zero --max-complexity=10 --max-line-length=127 --statistics
-        
-      - name: Test with unittest
-        run: |
-          python -m unittest tests/**/test_*.py
-          
-      #- name: Test coverage analysis
-      #  run: |
-      #    coverage run --source=. --branch -m unittest tests/**/test_*.py
-      #    coverage report -m
-      #    # create html coverage report in htmlcov
-      #    coverage html
+          docker run --rm -v "$PWD/tests:/pvextractor/tests:ro" pv-hawk-torch:test bash -lc '
+            python -m pip install "deepdiff>=6,<9" pytest &&
+            python -m pytest extractor/mapping/OpenSfM/opensfm/test/test_triangulation.py extractor/mapping/OpenSfM/opensfm/test/test_multiview.py extractor/mapping/OpenSfM/opensfm/test/test_matching.py -q &&
+            python -m unittest tests.integration.test_opensfm tests.integration.test_refine_triangulation'

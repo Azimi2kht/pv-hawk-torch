@@ -1,0 +1,25 @@
+[build-system]
+requires = ["setuptools>=68"]
+build-backend = "setuptools.build_meta"
+
+[project]
+name = "pv-hawk-torch"
+version = "1.0.0"
+description = "PV-Hawk solar module extraction and mapping with PyTorch Mask R-CNN"
+readme = "README.rst"
+requires-python = ">=3.10,<3.13"
+license = {text = "MIT"}
+dynamic = ["dependencies"]
+
+[project.scripts]
+pvhawk-convert = "pvhawk_torch.convert:main"
+pvhawk-infer = "pvhawk_torch.infer:main"
+pvhawk-train = "pvhawk_torch.training:main"
+pvhawk-weights = "pvhawk_torch.download_weights:main"
+
+[tool.setuptools.dynamic]
+dependencies = {file = ["requirements.txt"]}
+
+[tool.setuptools.packages.find]
+include = ["extractor*", "pvhawk_torch*"]
+exclude = ["extractor.mapping.OpenSfM*"]

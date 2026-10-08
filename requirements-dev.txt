@@ -1,0 +1,8 @@
+-r requirements.txt
+pytest>=8
+hypothesis[numpy]>=6.90
+deepdiff>=6,<9
+jupyterlab>=4
+sphinx>=7
+sphinx-rtd-theme>=2
+ruff>=0.8

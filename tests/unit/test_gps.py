@@ -12,12 +12,13 @@ class TestGps(unittest.TestCase):
     
     @given(
         some_np.arrays(
-            dtype=np.float, 
+            dtype=float,
             shape=some.tuples(
                 some.integers(min_value=1, max_value=5), # 1..5 rows
                 some.integers(min_value=3, max_value=3)  # 3 columns
             ), 
-            elements=some.floats(-90, 90)
+            # Longitude is undefined exactly at the poles.
+            elements=some.floats(-89, 89)
         )
     )
     def test_gps_to_ltp_consistency(self, gps):        

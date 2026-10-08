@@ -5,7 +5,6 @@ import subprocess
 import sys
 
 import setuptools
-from sphinx.setup_command import BuildDoc
 from wheel.bdist_wheel import bdist_wheel
 
 VERSION = (0, 5, 2)
@@ -33,6 +32,8 @@ def configure_c_extension():
         "cmake",
         "../opensfm/src",
         "-DPYTHON_EXECUTABLE=" + sys.executable,
+        "-Dpybind11_DIR=" + __import__("pybind11").get_cmake_dir(),
+        "-DOPENSFM_BUILD_TESTS=OFF",
     ]
     subprocess.check_call(cmake_command, cwd="cmake_build")
 
@@ -81,7 +82,6 @@ setuptools.setup(
     },
     cmdclass={
         "bdist_wheel": platform_bdist_wheel,
-        "build_doc": BuildDoc,
     },
     command_options={
         "build_doc": {

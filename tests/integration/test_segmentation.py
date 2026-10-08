@@ -18,8 +18,8 @@ class TestSegmentation(unittest.TestCase):
             "gpu_count": 1,
             "images_per_gpu": 8,
             "detection_min_confidence": 0.9,
-            "weights_file_ir": "/pvextractor/extractor/segmentation/Mask_RCNN/mask_rcnn_pv_modules_0120.h5",
-            "weights_file_rgb": "/pvextractor/extractor/segmentation/Mask_RCNN/mask_rcnn_pv_modules_rgb_0059.h5",
+            "weights_file_ir": "extractor/segmentation/weights/mask_rcnn_pv_modules_0120.pth",
+            "weights_file_rgb": "extractor/segmentation/weights/mask_rcnn_pv_modules_rgb_0059.pth",
             "output_video_fps": 8.0
         }
         self.frames_root = os.path.join(self.data_dir, "splitted")

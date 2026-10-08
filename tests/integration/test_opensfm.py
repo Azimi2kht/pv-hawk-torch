@@ -36,7 +36,10 @@ class TestOpenSfm(unittest.TestCase):
         # copy files into temporary directory as opensfm works in-place
         shutil.copytree(
             src=os.path.join(mapping_root), 
-            dst=os.path.join(self.work_dir.name, "mapping", "cluster_000000")
+            dst=os.path.join(self.work_dir.name, "mapping", "cluster_000000"),
+            # Recompute derived data; stale copied results must not mask a failure.
+            ignore=shutil.ignore_patterns("features", "matches", "exif", "reports",
+                "reconstruction.json", "tracks.csv", "camera_models.json", "reference_lla.json")
         )
 
         # where to load files with desired output format from
@@ -53,6 +56,8 @@ class TestOpenSfm(unittest.TestCase):
         proc = subprocess.Popen(opensfm_command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
         for line in proc.stdout:
             sys.stdout.write(line.decode("utf-8"))
+
+        self.assertEqual(proc.wait(), 0, "OpenSfM subprocess failed")
 
         # check if outputs equal ground truth
         file_names = [

@@ -6,6 +6,7 @@ detection confidence and weights file. The Mask R-CNN model can be trained
 with the `train.ipynb` Ipython notebook and a suitable training dataset.
 """
 
+from pathlib import Path
 import os
 import glob
 import csv
@@ -14,19 +15,10 @@ from tqdm import tqdm
 import numpy as np
 import cv2
 
-import extractor.segmentation.Mask_RCNN.mrcnn.model as modellib
+import torch
+from pvhawk_torch import PVMaskRCNN, PVConfig
 from extractor.common import Capture, delete_output
 from extractor.segmentation.configs import PVConfigIR, PVConfigRGB
-
-# Bugfix taken from:
-# https://github.com/tensorflow/tensorflow/issues/24828#issuecomment-464910864
-# Moved this into Celery task, otherwise celery worker hangs
-from tensorflow.compat.v1 import ConfigProto
-from tensorflow.compat.v1 import InteractiveSession
-tf_config = ConfigProto()
-tf_config.gpu_options.allow_growth = True
-session = InteractiveSession(config=tf_config)
-
 
 logger = logging.getLogger(__name__)
 
@@ -77,14 +69,15 @@ def save(frame, frame_name, result, output_dir, videowriter):
 
 
 def run(frames_root, output_dir, ir_or_rgb, gpu_count, images_per_gpu, 
-    detection_min_confidence, weights_file_ir, weights_file_rgb, output_video_fps):
+    detection_min_confidence, weights_file_ir, weights_file_rgb, output_video_fps,
+    head_chunk=64, memory_format="default"):
 
-    delete_output(output_dir)
-
-    # create output paths
-    for p in ["masks", "rois"]:
-        os.makedirs(os.path.join(output_dir, p), exist_ok=True)
-
+    if ir_or_rgb not in ("ir", "rgb"):
+        raise ValueError("ir_or_rgb must be 'ir' or 'rgb'")
+    if gpu_count < 0 or images_per_gpu < 1 or output_video_fps <= 0:
+        raise ValueError("Invalid gpu_count, images_per_gpu or output_video_fps")
+    if memory_format not in ("default", "channels_last"):
+        raise ValueError("memory_format must be 'default' or 'channels_last'")
     if ir_or_rgb == "ir":
         inference_config = PVConfigIR()
     else:
@@ -94,10 +87,16 @@ def run(frames_root, output_dir, ir_or_rgb, gpu_count, images_per_gpu,
     inference_config.DETECTION_MIN_CONFIDENCE = detection_min_confidence
     inference_config.__init__()  # recompute batch size
 
-    # create model and load pretrained weights
-    model = modellib.MaskRCNN(mode="inference",
-                      config=inference_config,
-                      model_dir="")
+    # Preserve the pipeline API; image batches use one device.
+    device = "cuda" if gpu_count > 0 and torch.cuda.is_available() else "cpu"
+    model = PVMaskRCNN(PVConfig(
+        min_dim=inference_config.IMAGE_MIN_DIM,
+        max_dim=inference_config.IMAGE_MAX_DIM,
+        mean=tuple(inference_config.MEAN_PIXEL),
+        confidence=detection_min_confidence,
+        max_instances=inference_config.DETECTION_MAX_INSTANCES,
+        head_chunk=head_chunk,
+    )).to(device)
 
     if ir_or_rgb == "ir":
         weights_file = weights_file_ir
@@ -106,13 +105,28 @@ def run(frames_root, output_dir, ir_or_rgb, gpu_count, images_per_gpu,
         weights_file = weights_file_rgb
         frame_files = sorted(glob.glob(os.path.join(frames_root, "rgb", "*.jpg")))
 
-    logger.info("Loading weights from {}".format(weights_file))
-    model.load_weights(weights_file, by_name=True)
+    weights_file = Path(weights_file).expanduser()
+    if not weights_file.is_absolute() and not weights_file.is_file():
+        weights_file = Path(__file__).resolve().parents[2] / weights_file
+    if not frame_files:
+        raise FileNotFoundError(f"No {ir_or_rgb} frames found in {frames_root}")
+    logger.info("Loading weights from {} on %s".format(weights_file), device)
+    if not str(weights_file).endswith(".pth"):
+        raise ValueError("PyTorch segmentation requires converted .pth weights; run pvhawk-convert first")
+    model.load_weights(weights_file)
+    if memory_format == "channels_last":
+        # Layout changes only; checkpoint tensors and model arithmetic are retained.
+        model.to(memory_format=torch.channels_last)
 
     cap = Capture(frame_files, ir_or_rgb, mask_files=None)
+    # Validate the model and input before replacing previous outputs.
+    delete_output(output_dir)
+    for name in ("masks", "rois"):
+        os.makedirs(os.path.join(output_dir, name), exist_ok=True)
     step_idx = 0
 
-    batch_size = model.config.BATCH_SIZE
+    # CPU runs still honor the configured image batch size.
+    batch_size = max(1, gpu_count) * images_per_gpu
     frames_batch = []
     frame_names_batch = []
 
@@ -136,19 +150,15 @@ def run(frames_root, output_dir, ir_or_rgb, gpu_count, images_per_gpu,
         frames_batch.append(frame)
         frame_names_batch.append(frame_name)
 
-        # handle last batch (pad with zeros if smaller than batch size)
+        # Variable-sized final batch; no synthetic frames needed in eager mode.
         if step_idx == len(frame_files) - 1:
-            orig_batch_len = len(frames_batch)
-            for _ in range(batch_size - orig_batch_len):
-                frames_batch.append(np.zeros_like(frames_batch[0]))
-            results = model.detect(frames_batch, verbose=0)  # model inference
-            results = results[:orig_batch_len]
-            frames_batch = frames_batch[:orig_batch_len]
+            results = model.detect(frames_batch, verbose=0)
             for frame, frame_name, result in zip(
                     frames_batch, frame_names_batch, results):
                 if ir_or_rgb == "rgb":
                     frame = cv2.cvtColor(frame, cv2.COLOR_RGB2BGR)
                 save(frame, frame_name, result, output_dir, videowriter)
+            pbar.update(1)
             break
 
         # run inference on a batch of frames

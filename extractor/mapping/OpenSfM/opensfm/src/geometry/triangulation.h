@@ -4,6 +4,7 @@
 #include <Eigen/QR>
 #include <Eigen/SVD>
 #include <Eigen/StdVector>
+#include <cmath>
 #include <fstream>
 #include <iostream>
 #include <string>
@@ -68,6 +69,8 @@ std::pair<bool, Eigen::Matrix<T, 3, 1>> TriangulateTwoBearingsMidpointSolve(
 
   const T eps = T(1e-30);
   const T det = A.determinant();
+  // Resolve the floating-point overload, not the global integer abs().
+  using std::abs;
   if (abs(det) < eps) {
     return std::make_pair(false, Eigen::Matrix<T, 3, 1>());
   }

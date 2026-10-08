@@ -228,8 +228,10 @@ No settings.
 
 .. rubric:: segment_pv_modules
 
-* **gpu_count** (integer): Number of GPUs to use.
-* **images_per_gpu** (integer): Number of frames (per GPU) to feed into Mask R-CNN simultaneously.
+* **gpu_count** (integer): Set to 0 for CPU. Positive values select one CUDA device when available, otherwise CPU. Multi-GPU execution is not implemented.
+* **images_per_gpu** (integer): Image batch size in CPU mode or with one GPU. For legacy configurations with a larger ``gpu_count``, the product is processed on the single selected device.
+* **head_chunk** (integer, default 64): Number of regions evaluated together by the classifier/mask heads. This controls memory and kernel batching; the proposal count is unchanged.
+* **memory_format** (string, default ``default``): Use ``channels_last`` to change the model's convolution weight layout. This is an optional performance setting; benchmark it on the target hardware.
 * **detection_min_confidence** (float):  PV module instances with prediction confidence (0.0..1.0) below this value are ignored.
 * **weights_file_rgb** (string): Absolute path to the Mask R-CNN weights file trained on RGB images.
 * **weights_file_ir** (string): Absolute path to the Mask R-CNN weights file trained on IR images.

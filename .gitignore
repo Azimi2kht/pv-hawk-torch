@@ -1,6 +1,7 @@
 __pycache__
 .ipynb_checkpoints
 .vscode
+.DS_Store
 
 debug.txt
 
@@ -24,3 +25,12 @@ calibration/camera_8hz/images_undistorted
 calibration/camera_30hz/images_undistorted
 
 docs/build
+
+.venv/
+*.egg-info/
+*.pth
+*.h5
+outputs/
+extractor/segmentation/weights/*.conversion.json
+
+reports/

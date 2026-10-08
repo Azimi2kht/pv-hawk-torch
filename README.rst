@@ -1,3 +1,101 @@
+PV-Hawk-Torch
+=============
+
+A PyTorch migration of `LukasBommes/PV-Hawk <https://github.com/LukasBommes/PV-Hawk>`_,
+based on upstream commit ``12f58b419999a52af00ea35dacd79dae652be3f1``.
+The original pipeline stages, work-directory layout, configuration keys, and
+segmentation PNG/CSV/video outputs are retained. The panel extractor uses the
+converted Matterport ResNet-101/FPN weights with no TensorFlow or Keras dependency.
+
+Quick start (Python 3.10–3.12)
+------------------------------
+
+From this repository's root directory::
+
+    python -m venv .venv
+    source .venv/bin/activate
+    python -m pip install -e .
+    python -m pvhawk_torch.download_weights --model all
+    python main.py /absolute/path/to/workdir
+
+Install a matching CUDA-enabled torch/torchvision pair for your GPU before
+installing this project if your platform requires a particular build.
+``gpu_count: 0`` selects CPU; positive values select CUDA when available.
+Images share a batched backbone and RPN on one device. Proposal heads are
+processed per image in chunks to limit memory. Multi-GPU execution is not implemented.
+
+The pure-Python installation covers preprocessing, segmentation, tracking,
+quadrilaterals, cropping, training and triangulation. OpenSfM reconstruction and
+g2o refinement require native dependencies supplied by the full Docker build::
+
+    docker build --target full -t pv-hawk-torch:local .
+    docker run --rm -it --gpus all \
+      -v /absolute/path/to/workdir:/data \
+      -v "$PWD/extractor/segmentation/weights:/pvextractor/extractor/segmentation/weights" \
+      pv-hawk-torch:local python main.py /data
+
+Omit ``--gpus all`` for CPU execution. Build ``--target core`` if you do not need
+OpenSfM/g2o. No prebuilt image is claimed or required. The optional interactive
+Pangolin reconstruction viewer is separate from the extraction pipeline; see
+``docs/source/built_docker_image.rst``.
+ARM64 images install CPU PyTorch; x86-64 images install CUDA-enabled PyTorch.
+
+Weights and a single-frame test
+-------------------------------
+
+The downloader fetches the original upstream IR/RGB ``.h5`` data and converts
+it with h5py and PyTorch. Neither conversion nor execution imports the original
+training framework. For an existing local checkpoint::
+
+    python -m pvhawk_torch.convert --h5 /path/to/original.h5 \
+      --output extractor/segmentation/weights/mask_rcnn_pv_modules_0120.pth
+
+Test a bundled IR frame::
+
+    python -m pvhawk_torch.infer \
+      --weights extractor/segmentation/weights/mask_rcnn_pv_modules_0120.pth \
+      --image tests/integration/data/splitted/radiometric/frame_000000.tiff \
+      --output outputs/example --device cpu
+
+Output includes ``overlay.png``, ``preprocessed.png``, ``detections.json`` and
+``detections.npz``. The regular pipeline still writes exactly the original
+per-frame masks and ROI CSV layout. Default weight paths are repository-relative;
+absolute paths supplied in YAML remain supported.
+
+Large checkpoints are deliberately ignored by Git. GitHub users can run the
+downloader, or you can distribute converted weights as release assets. Do not
+commit the ~255 MB model files to ordinary Git. Original licenses and credits
+are preserved in ``LICENSE`` and ``pvhawk_torch/LICENSE``.
+
+Training and validation
+-----------------------
+
+``extractor/segmentation/train.ipynb`` now runs PyTorch. The command-line
+equivalent supports the same Grid Annotation Tool dataset::
+
+    python -m pvhawk_torch.training --train /data/train --val /data/val \
+      --weights extractor/segmentation/weights/mask_rcnn_pv_modules_0120.pth \
+      --output outputs/training --layers heads --epochs 30 --device cuda
+
+Use ``--layers all --learning-rate 0.0001`` for subsequent fine-tuning.
+``--mode rgb`` selects the original RGB preprocessing settings.
+``pvhawk-weights --model coco`` and training's ``--coco`` option support
+initialization of shared layers from converted COCO weights. Training stochastic
+behavior, optimizer history, and augmentation are not bitwise identical to the
+historical implementation.
+
+See ``MIGRATION.md`` for implementation details, test evidence, and known
+cross-version differences. The source migration preserves upstream algorithms;
+it does not claim bit-for-bit output equality across PyTorch/OpenCV/platforms.
+
+Install developer dependencies and run the migration/unit tests::
+
+    python -m pip install -r requirements-dev.txt
+    python -m pytest tests/unit
+
+Upstream project background
+---------------------------
+
 PV Hawk
 =======
 
@@ -92,3 +190,20 @@ What do you need to run PV Hawk?
 --------------------------------
 
 PV Hawk should be installed on a sufficiently powerful workstation with Ubuntu 18.04 or newer and CUDA-compatible GPU. We developed and tested PV Hawk on a machine with Ubuntu 20.04 LTS, Intel Core i9-9900K, 64GB of DDR4 RAM, an SSD and a GeForce RTX 2080 Ti. Furthermore, you need a drone and a thermal IR or visual RGB camera. Details on this are provided in `Hardware setup <https://lukasbommes.github.io/PV-Hawk/using_own_data.html#hardware-setup>`_.
+
+CPU performance benchmark
+-------------------------
+
+The CPU benchmark and computational-work report is in
+``reports/benchmark-2026-10-07/REPORT.html`` (also available as Markdown and CSV).
+It includes every pipeline stage, repeated measurements, sampled memory,
+neural-network MAC/FLOP counts, and output validation.
+
+For the measured M5/10-vCPU Docker setup, merge
+``benchmarks/cpu-m5-settings.yml`` into your group's settings, then run::
+
+    bash benchmarks/run_cpu_m5.sh /absolute/path/to/workdir
+
+This CPU-only profile uses batches of four and sets backend thread limits before
+Python starts. Defaults are unchanged; retune on other hardware. See
+``benchmarks/README.md`` for the reproducible measurement tools.

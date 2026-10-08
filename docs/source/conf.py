@@ -17,7 +17,7 @@ sys.path.insert(0, os.path.abspath('../..'))
 
 # -- Project information -----------------------------------------------------
 
-project = 'PV Hawk'
+project = 'PV-Hawk-Torch'
 copyright = '2021, Lukas Bommes'
 author = 'Lukas Bommes'
 
@@ -50,7 +50,7 @@ exclude_patterns = []
 #
 html_theme = 'sphinx_rtd_theme'
 html_context = {
-  'display_github': True,
+  'display_github': False,
   'github_user': 'LukasBommes',
   'github_repo': 'PV-Hawk',
   'github_version': 'master/docs/source/'

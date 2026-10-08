@@ -124,7 +124,7 @@ Now, open a new terminal window. Navigate to the root directory of the PV Hawk s
     --mount type=volume,dst=/pvextractor/extractor/mapping/OpenSfM \
     --mount type=bind,src=/storage,dst=/storage \
     -p "8888:8888" \
-    lubo1994/pv-hawk:latest \
+    pv-hawk-torch:local \
     bash
 
 This starts a bash shell inside the Container. From this shell you will run all forthcoming commands relating to PV Hawk.

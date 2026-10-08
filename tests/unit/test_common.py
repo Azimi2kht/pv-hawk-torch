@@ -151,7 +151,9 @@ class TestCommon(unittest.TestCase):
         
         self.assertEqual(convex_hull.dtype, convex_hull_gt.dtype)
         self.assertEqual(contour.dtype, contour_gt.dtype)
-        self.assertTrue(np.all(convex_hull == convex_hull_gt))
+        # OpenCV versions may choose a different starting vertex of the same hull.
+        self.assertTrue(any(np.array_equal(np.roll(convex_hull, i, axis=0), convex_hull_gt)
+                            for i in range(len(convex_hull))))
         self.assertTrue(np.all(contour == contour_gt))
     
 

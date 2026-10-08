@@ -491,7 +491,7 @@ def match_brute_force(f1, f2, config):
 
 def _convert_matches_to_vector(matches):
     """Convert Dmatch object to matrix form."""
-    matches_vector = np.zeros((len(matches), 2), dtype=np.int)
+    matches_vector = np.zeros((len(matches), 2), dtype=int)
     k = 0
     for mm in matches:
         matches_vector[k, 0] = mm.queryIdx
@@ -548,7 +548,7 @@ def compute_inliers_bearings(b1, b2, R, t, threshold=0.01):
     p = pygeometry.triangulate_two_bearings_midpoint_many(b1, b2, R, t)
 
     good_idx = [i for i in range(len(p)) if p[i][0]]
-    points = np.array([p[i][1] for i in range(len(p)) if p[i][0]])
+    points = np.array([p[i][1] for i in range(len(p)) if p[i][0]]).reshape(-1, 3)
 
     br1 = points.copy()
     br1 /= np.linalg.norm(br1, axis=1)[:, np.newaxis]

@@ -50,7 +50,12 @@ else()
 endif()
 
 ####### Third party libraries #######
-add_subdirectory(third_party/pybind11)
+find_package(pybind11 CONFIG REQUIRED)
+add_library(pybind11 ALIAS pybind11::module)
+include_directories(${pybind11_INCLUDE_DIRS})
+if(CMAKE_SYSTEM_PROCESSOR MATCHES "aarch64|arm64")
+  add_definitions(-DVL_DISABLE_SSE2)
+endif()
 add_subdirectory(third_party/akaze)
 add_subdirectory(third_party/vlfeat)
 

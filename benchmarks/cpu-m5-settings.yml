@@ -1,0 +1,9 @@
+# Merge this fragment into the existing group's settings in config.yml.
+# Keep the dataset-specific calibration, clusters and other settings unchanged.
+segment_pv_modules:
+  gpu_count: 0
+  images_per_gpu: 4
+  head_chunk: 128
+  memory_format: channels_last
+opensfm:
+  processes: 4
