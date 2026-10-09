@@ -12,3 +12,6 @@ docs/source/images
 outputs
 docs/build
 *.egg-info
+build
+data
+reports

@@ -25,14 +25,14 @@ logger = logging.getLogger(__name__)
 
 
 def run_command(command):
-    proc = subprocess.Popen(command, shell=True, stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
+    proc = subprocess.Popen(command, shell=isinstance(command, str), stdout=subprocess.PIPE, stderr=subprocess.STDOUT)
     for line in proc.stdout:
         sys.stdout.write(line.decode("utf-8"))
     if proc.wait() != 0:
         raise RuntimeError("OpenSfM reconstruction failed; see command output")
 
 
-def main(work_dir, observer=None):
+def main(work_dir, observer=None, tasks=None):
     # An optional observer measures the same calls used by the regular CLI.
     def run_stage(name, function, *args, **kwargs):
         if observer is None:
@@ -42,8 +42,27 @@ def main(work_dir, observer=None):
 
     # load config file
     config = yaml.safe_load(open(os.path.join(work_dir, "config.yml"), "r"))
-    tasks = config["tasks"]
+    tasks = config["tasks"] if tasks is None else tasks
     logger.info("The following tasks will be run: {}".format(tasks))
+
+    # Check optional native dependencies before expensive segmentation or output replacement.
+    native_imports = []
+    if any(task.startswith("opensfm_") for task in (tasks or [])):
+        native_imports.append("from opensfm import pyfeatures, pygeometry, pybundle")
+    if "refine_triangulation" in (tasks or []):
+        native_imports.append("import g2o")
+    if native_imports:
+        opensfm_root = Path(__file__).resolve().parent / "extractor/mapping/OpenSfM"
+        check = subprocess.run(
+            [sys.executable, "-c", f"import sys; sys.path.insert(0, {str(opensfm_root)!r}); " + "; ".join(native_imports)],
+            capture_output=True, text=True,
+        )
+        if check.returncode:
+            raise RuntimeError(
+                "Native mapping dependencies are missing or incompatible with this Python. "
+                "Run bash scripts/setup.sh (or python scripts/install_native.py after installing "
+                "the OS build packages). Use --tasks to run extraction only.\n" + check.stderr
+            )
 
     default_settings = yaml.safe_load(open(Path(__file__).resolve().with_name("defaults.yml"), "r"))
 
@@ -63,7 +82,7 @@ def main(work_dir, observer=None):
             settings = videogroup["settings"]
         except KeyError:
             settings = {}
-            
+
         replace_empty_fields(default_settings)
         settings = merge_dicts(default_settings, remove_none(settings))
 
@@ -76,7 +95,7 @@ def main(work_dir, observer=None):
 
         if tasks is None:
             continue
-        
+
         # split video sequences into frames
         if "split_sequences" in tasks:
             logger.info("Splitting raw video files into individual frames")
@@ -92,7 +111,7 @@ def main(work_dir, observer=None):
 
         # segment PV modules
         if "segment_pv_modules" in tasks:
-            from extractor.segmentation import inference            
+            from extractor.segmentation import inference
             logger.info("Segmenting PV modules")
             frames_root = os.path.join(work_dir, group_name, "splitted")
             output_dir = os.path.join(work_dir, group_name, "segmented")
@@ -128,29 +147,29 @@ def main(work_dir, observer=None):
                 output_dir = os.path.join(work_dir, group_name, "mapping")
                 opensfm_settings = settings["opensfm"]
                 run_stage("prepare_opensfm", prepare_opensfm.run, cluster, frames_root, calibration_root,
-                    output_dir, opensfm_settings, ir_or_rgb, 
+                    output_dir, opensfm_settings, ir_or_rgb,
                     **settings["prepare_opensfm"])
 
         # run OpenSfM for 3D reconstruction
         opensfm_tasks = [
-            "opensfm_extract_metadata", 
+            "opensfm_extract_metadata",
             "opensfm_detect_features",
             "opensfm_match_features",
             "opensfm_create_tracks",
             "opensfm_reconstruct"
         ]
         if any([t in opensfm_tasks for t in tasks]):
-            opensfm_bin = str(Path(__file__).resolve().parent / "extractor/mapping/OpenSfM/bin/opensfm")
+            opensfm_bin = str(Path(__file__).resolve().parent / "extractor/mapping/OpenSfM/bin/opensfm_main.py")
             for cluster in videogroup["clusters"]:
                 mapping_root = os.path.join(
-                    work_dir, group_name, "mapping", 
+                    work_dir, group_name, "mapping",
                     "cluster_{:06d}".format(cluster["cluster_idx"]))
 
                 # determine which OpenSfM commands to run
                 for task in tasks:
                     if task[:7] == "opensfm":
                         logger.info("Running %s", task)
-                        command = f'{opensfm_bin} {task[8:]} "{mapping_root}"'
+                        command = [sys.executable, opensfm_bin, task[8:], mapping_root]
                         run_stage(task, run_command, command)
 
         if "triangulate_pv_modules" in tasks:
@@ -168,7 +187,7 @@ def main(work_dir, observer=None):
 
         if "crop_pv_modules" in tasks:
             logger.info("Cropping PV module patches")
-            frames_root = os.path.join(work_dir, group_name, "splitted")       
+            frames_root = os.path.join(work_dir, group_name, "splitted")
             quads_root = os.path.join(work_dir, group_name, "quadrilaterals")
             mapping_root = os.path.join(work_dir, group_name, "mapping")
             output_dir = os.path.join(work_dir, group_name, "patches")
@@ -180,6 +199,8 @@ if __name__ == "__main__":
     parser = argparse.ArgumentParser()
     parser.add_argument('workdir', type=str,
         help="Path of to the working directory.")
+    parser.add_argument('--tasks', nargs='+',
+        help="Run only these tasks in pipeline order (overrides config.yml).")
     args = parser.parse_args()
 
-    main(args.workdir)
+    main(args.workdir, tasks=args.tasks)

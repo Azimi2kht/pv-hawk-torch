@@ -27,6 +27,7 @@ RUN git clone https://github.com/lukasbommes-forked-projects/g2opy.git /opt/g2op
     && python /pvextractor/scripts/modernize_g2o_build.py /opt/g2opy \
     && cmake -S /opt/g2opy -B /opt/g2opy/build \
        -DPYTHON_EXECUTABLE=/usr/bin/python3 \
+       -DCMAKE_POLICY_VERSION_MINIMUM=3.5 \
        -Dpybind11_DIR="$(python -m pybind11 --cmakedir)" \
     && cmake --build /opt/g2opy/build -j2 \
     && cmake --install /opt/g2opy/build \

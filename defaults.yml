@@ -23,7 +23,7 @@ interpolate_gps:
 
 segment_pv_modules:
   gpu_count: 1
-  images_per_gpu: 8
+  images_per_gpu: 32
   head_chunk: 64
   memory_format: default
   detection_min_confidence: 0.9

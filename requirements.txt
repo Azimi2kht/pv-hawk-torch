@@ -14,3 +14,14 @@ scikit-image>=0.22,<0.25
 h5py>=3.10
 packaging>=23
 PyYAML>=6
+pyproj>=3.5,<4
+# OpenSfM additional runtime dependencies
+cloudpickle>=2.2,<4
+exifread>=2.1,<4
+flask>=2.2,<4
+fpdf2>=2.4,<3
+joblib>=1.2,<2
+Pillow>=9.5,<12
+python-dateutil>=2.8,<3
+six>=1.16,<2
+xmltodict>=0.10,<1

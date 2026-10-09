@@ -34,6 +34,7 @@ def configure_c_extension():
         "-DPYTHON_EXECUTABLE=" + sys.executable,
         "-Dpybind11_DIR=" + __import__("pybind11").get_cmake_dir(),
         "-DOPENSFM_BUILD_TESTS=OFF",
+        "-DCMAKE_POLICY_VERSION_MINIMUM=3.5",
     ]
     subprocess.check_call(cmake_command, cwd="cmake_build")
 
@@ -41,7 +42,7 @@ def configure_c_extension():
 def build_c_extension():
     """Compile C extension."""
     print("Compiling extension...")
-    subprocess.check_call(["make", "-j4"], cwd="cmake_build")
+    subprocess.check_call(["cmake", "--build", ".", "--parallel", os.environ.get("CMAKE_BUILD_PARALLEL_LEVEL", "2")], cwd="cmake_build")
 
 
 configure_c_extension()

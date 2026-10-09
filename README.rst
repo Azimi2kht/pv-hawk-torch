@@ -12,27 +12,81 @@ Quick start (Python 3.10–3.12)
 
 From this repository's root directory::
 
-    python -m venv .venv
+    bash scripts/setup.sh
+    source .venv/bin/activate
+
+This installs the system build packages using sudo, creates a supported virtual
+environment, builds OpenSfM/g2o and downloads the converted weights. Install
+Python 3.12 with venv support or ``uv`` first. Use ``--core`` for extraction
+without mapping, ``--skip-system`` if the OS packages are already installed,
+or ``--skip-weights`` if checkpoints are already present.
+
+For manual setup, the equivalent steps are::
+
+    python3.12 -m venv .venv
     source .venv/bin/activate
     python -m pip install -e .
     python -m pvhawk_torch.download_weights --model all
+
+The complete mapping pipeline also needs native libraries; install them before
+running the full example. On Ubuntu/Debian::
+
+    sudo apt-get update
+    sudo apt-get install -y build-essential cmake pkg-config git python3-dev \
+      libeigen3-dev libgoogle-glog-dev libgflags-dev libopencv-dev \
+      libsuitesparse-dev libceres-dev liblapack-dev libglew-dev \
+      qtbase5-dev libqglviewer-dev-qt5
+    python scripts/install_native.py --jobs 2
+
+Use a Python 3.10, 3.11 or 3.12 executable matching the virtual environment.
+On distributions whose default Python is newer, ``uv venv --python 3.12 --seed .venv``
+can create a supported environment instead. Native builds install into the
+virtual environment and do not need root. Administrator access is only needed
+for the system packages above.
+
+For the unpacked PV-Hawk example in ``data/``, start with an isolated 100-frame
+copy. This preserves the full dataset and copies matching GPS and timestamps::
+
+    python scripts/make_test_subset.py data outputs/test-100 --count 100
+    python main.py outputs/test-100
+
+To test extraction before installing OpenSfM/g2o::
+
+    python main.py outputs/test-100 --tasks interpolate_gps segment_pv_modules \
+      track_pv_modules compute_pv_module_quadrilaterals prepare_opensfm crop_pv_modules
+
+``--tasks`` also lets you resume at reconstruction without rerunning segmentation.
+For another contiguous window, add ``--start 500`` and choose a new destination.
+The destination must not already exist. Full datasets use::
+
     python main.py /absolute/path/to/workdir
 
 Install a matching CUDA-enabled torch/torchvision pair for your GPU before
 installing this project if your platform requires a particular build.
 ``gpu_count: 0`` selects CPU; positive values select CUDA when available.
+The default is two images per batch, suitable for the tested 16 GB RTX 4080.
+Increase ``segment_pv_modules.images_per_gpu`` in your group settings only if
+your GPU has enough free memory.
 Images share a batched backbone and RPN on one device. Proposal heads are
 processed per image in chunks to limit memory. Multi-GPU execution is not implemented.
 
 The pure-Python installation covers preprocessing, segmentation, tracking,
 quadrilaterals, cropping, training and triangulation. OpenSfM reconstruction and
-g2o refinement require native dependencies supplied by the full Docker build::
+g2o refinement require the native setup above or the full Docker build::
 
     docker build --target full -t pv-hawk-torch:local .
-    docker run --rm -it --gpus all \
-      -v /absolute/path/to/workdir:/data \
+    docker run --rm --gpus all \
+      -v "$PWD/outputs/test-100:/data" \
       -v "$PWD/extractor/segmentation/weights:/pvextractor/extractor/segmentation/weights" \
       pv-hawk-torch:local python main.py /data
+
+Create the subset using the Python commands above before running this example.
+The image excludes datasets, build artifacts and checkpoints; mount the weights
+directory as shown. Docker needs permission to access its daemon and NVIDIA
+Container Toolkit for ``--gpus all``. Verify GPU access before the pipeline::
+
+    docker run --rm --gpus all pv-hawk-torch:local \
+      python -c "import torch; assert torch.cuda.is_available(); print(torch.cuda.get_device_name())"
 
 Omit ``--gpus all`` for CPU execution. Build ``--target core`` if you do not need
 OpenSfM/g2o. No prebuilt image is claimed or required. The optional interactive

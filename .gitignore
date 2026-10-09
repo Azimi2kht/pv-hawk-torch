@@ -34,3 +34,5 @@ outputs/
 extractor/segmentation/weights/*.conversion.json
 
 reports/
+/build/
+/data/
