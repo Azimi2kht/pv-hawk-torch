@@ -1,11 +1,19 @@
-PV-Hawk-Torch
-=============
+# PV-Hawk-Torch — Automated Solar Panel Inspection with PyTorch
 
-A PyTorch migration of `LukasBommes/PV-Hawk <https://github.com/LukasBommes/PV-Hawk>`_,
-based on upstream commit ``12f58b419999a52af00ea35dacd79dae652be3f1``.
-The original pipeline stages, work-directory layout, configuration keys, and
-segmentation PNG/CSV/video outputs are retained. The panel extractor uses the
-converted Matterport ResNet-101/FPN weights with no TensorFlow or Keras dependency.
+PV-Hawk-Torch is an open-source computer vision pipeline for automated photovoltaic (PV) module detection, segmentation, tracking, extraction, and geographic mapping from aerial infrared drone imagery.
+
+It provides a modern PyTorch-based implementation of the original PV-Hawk framework, removing the dependency on TensorFlow and Keras while preserving the original processing pipeline.
+
+**Key features**
+
+- Automated photovoltaic module detection.
+- Mask R-CNN instance segmentation.
+- Solar panel tracking across video frames.
+- Geographic mapping using Structure from Motion (SfM).
+- Python 3.10–3.12 support.
+- PyTorch-based deep learning.
+- Converted pre-trained model weights.
+- Compatibility with the original PV-Hawk pipeline.
 
 Quick start (Python 3.10–3.12)
 ------------------------------
