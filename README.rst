@@ -1,4 +1,4 @@
-# PV-Hawk-Torch — Automated Solar Panel Inspection with PyTorch
+PV-Hawk-Torch — Automated Solar Panel Inspection with PyTorch
 
 PV-Hawk-Torch is an open-source computer vision pipeline for automated photovoltaic (PV) module detection, segmentation, tracking, extraction, and geographic mapping from aerial infrared drone imagery.
 
